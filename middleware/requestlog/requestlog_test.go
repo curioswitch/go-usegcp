@@ -26,6 +26,7 @@ type gcpRequest struct {
 }
 
 type gcpRecord struct {
+	Level       string      `json:"level"`
 	HTTPRequest *gcpRequest `json:"httpRequest,omitempty"`
 	StackTrace  string      `json:"stack_trace,omitempty"`
 
@@ -50,6 +51,7 @@ func TestMiddleware(t *testing.T) {
 			}),
 
 			record: &gcpRecord{
+				Level: "INFO",
 				HTTPRequest: &gcpRequest{
 					RequestMethod: http.MethodGet,
 					RequestURL:    "/",
@@ -72,6 +74,7 @@ func TestMiddleware(t *testing.T) {
 			}),
 
 			record: &gcpRecord{
+				Level: "INFO",
 				HTTPRequest: &gcpRequest{
 					RequestMethod: http.MethodGet,
 					RequestURL:    "/",
@@ -92,6 +95,7 @@ func TestMiddleware(t *testing.T) {
 			}),
 
 			record: &gcpRecord{
+				Level: "INFO",
 				HTTPRequest: &gcpRequest{
 					RequestMethod: http.MethodPost,
 					RequestURL:    "/bear",
@@ -111,6 +115,7 @@ func TestMiddleware(t *testing.T) {
 			}),
 
 			record: &gcpRecord{
+				Level: "INFO",
 				HTTPRequest: &gcpRequest{
 					RequestMethod: http.MethodGet,
 					RequestURL:    "/",
@@ -123,6 +128,24 @@ func TestMiddleware(t *testing.T) {
 			},
 		},
 		{
+			name: "client error",
+			req:  httptest.NewRequest(http.MethodGet, "/", nil),
+			next: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(http.StatusForbidden)
+			}),
+
+			record: &gcpRecord{
+				Level: "WARN",
+				HTTPRequest: &gcpRequest{
+					RequestMethod: http.MethodGet,
+					RequestURL:    "/",
+					Protocol:      "HTTP/1.1",
+					Status:        http.StatusForbidden,
+					RemoteIP:      "192.0.2.1:1234",
+				},
+			},
+		},
+		{
 			name: "error status",
 			req:  httptest.NewRequest(http.MethodPut, "/error", nil),
 			next: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -130,6 +153,7 @@ func TestMiddleware(t *testing.T) {
 			}),
 
 			record: &gcpRecord{
+				Level: "ERROR",
 				HTTPRequest: &gcpRequest{
 					RequestMethod: http.MethodPut,
 					RequestURL:    "/error",
@@ -148,6 +172,7 @@ func TestMiddleware(t *testing.T) {
 			}),
 
 			record: &gcpRecord{
+				Level: "ERROR",
 				HTTPRequest: &gcpRequest{
 					RequestMethod: http.MethodGet,
 					RequestURL:    "/",
@@ -169,6 +194,7 @@ func TestMiddleware(t *testing.T) {
 			}),
 
 			record: &gcpRecord{
+				Level: "ERROR",
 				HTTPRequest: &gcpRequest{
 					RequestMethod: http.MethodGet,
 					RequestURL:    "/",

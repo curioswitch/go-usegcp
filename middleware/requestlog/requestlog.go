@@ -14,7 +14,8 @@ import (
 // NewMiddleware returns an [http.Handler] middleware that logs requests in
 // GCP structured format using [slog]. With [slog.JSONHandler] used as the
 // handler, logs will be rendered on the GCP console with rich information
-// about the HTTP request.
+// about the HTTP request. Server errors and panics are logged at ERROR,
+// client errors at WARN, and other responses at INFO.
 func NewMiddleware(opts ...Option) func(http.Handler) http.Handler {
 	var conf config
 	for _, o := range opts {
@@ -65,16 +66,16 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		if ua := req.Header.Get("User-Agent"); ua != "" {
 			reqAttrs = append(reqAttrs, slog.String("userAgent", ua))
 		}
+		status := metrics.Code
 		if servePanic != nil {
 			// It is possible for a handler to flush a different status code before
 			// panicking, but almost all cases will still cause the client side to
 			// treat the response as an unknown error and the request is actually an
 			// error. We go ahead and always use 500 for a panic. This is suspicious
 			// but seems better in practice.
-			reqAttrs = append(reqAttrs, slog.Int("status", 500))
-		} else {
-			reqAttrs = append(reqAttrs, slog.Int("status", metrics.Code))
+			status = http.StatusInternalServerError
 		}
+		reqAttrs = append(reqAttrs, slog.Int("status", status))
 
 		logArgs := append([]any{
 			slog.Group("httpRequest", reqAttrs...),
@@ -87,7 +88,14 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		if l == nil {
 			l = slog.Default()
 		}
-		l.InfoContext(ctx, "Server Request", logArgs...)
+		level := slog.LevelInfo
+		switch status / 100 {
+		case 5:
+			level = slog.LevelError
+		case 4:
+			level = slog.LevelWarn
+		}
+		l.Log(ctx, level, "Server Request", logArgs...)
 	}(ctx)
 
 	metrics.CaptureMetrics(w, func(ww http.ResponseWriter) {
